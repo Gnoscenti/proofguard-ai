@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "attestation_id": "att_demo_7Yk3pQ2mN8vR4sT1",
+  "tenant_id": "tenant_demo",
+  "actor": {
+    "agent_id": "billing-agent-demo",
+    "principal_id": "user_demo",
+    "model_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "action": {
+    "type": "subscription.create",
+    "target": "stripe:test",
+    "payload_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  },
+  "policy": {
+    "policy_id": "payments-default",
+    "version": "2026-08-01",
+    "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "verdict": "REQUIRES_HITL",
+  "risk_tier": "high",
+  "reason_codes": ["PAYMENT_SIDE_EFFECT", "AMOUNT_REQUIRES_REVIEW"],
+  "issued_at": "2026-08-10T15:00:00Z",
+  "expires_at": "2026-08-10T15:05:00Z",
+  "nonce": "demo_nonce_not_for_production"
+}

@@ -1,134 +1,104 @@
 # ProofGuard AI
 
-**The deterministic governance layer for agentic AI systems.**
+[![CI](https://github.com/Gnoscenti/proofguard-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/Gnoscenti/proofguard-ai/actions/workflows/ci.yml)
 
-ProofGuard is a real-time attestation and trust plane for autonomous agents. Every action an agent proposes — payments, legal documents, infrastructure changes, customer messages — is scored, classified, and either approved, blocked, or escalated to a human in the loop, before it executes. ProofGuard turns AI agents from a liability into an auditable system of record.
+ProofGuard AI is an active prototype for making agent behavior inspectable: attestation records, risk tiers, guardrail definitions, human-oversight concepts, and control-mapping views in one TypeScript application.
 
-This is the Trust Plane that powers [LaunchOpsPro](https://github.com/Gnoscenti/LaunchOpsPro)'s 17-agent pipeline.
+The repository is intentionally explicit about what exists today and what remains target architecture. It does **not** claim regulatory certification, a completed enforcement gateway, an immutable ledger, or production readiness.
 
----
+## Current capability
 
-## Why It Exists
+| Capability | Evidence | Status |
+|---|---|---|
+| React control-plane UI | `client/` | Implemented |
+| Typed tRPC queries for attestations, guardrails, controls, and compliance export | `server/routers.ts` | Implemented and unit tested |
+| MySQL schema for users, attestations, guardrails, and controls | `drizzle/schema.ts` | Implemented |
+| Synthetic seed data for interface development | `server/routers.ts`, `seed-db.mjs` | Implemented; illustrative data only |
+| Authenticated Stripe checkout for configured plans | `stripe.createCheckout` in `server/routers.ts` | Implemented; requires provider configuration |
+| Agent-facing write/enforcement API | Target architecture | Planned |
+| Cryptographic signing and verification of attestations | Target architecture | Planned |
+| Durable human-in-the-loop decision workflow | Target architecture | Planned |
+| Independently audited compliance evidence | External assurance work | Not available |
 
-Most agentic systems fail in the same way: the agent looks competent in the demo, makes a high-cost mistake in production, and the audit trail is a stack of LLM logs. ProofGuard fixes the failure mode at the source — every agent action passes through a governance gate before it touches the world.
+## Product boundary
 
-| Problem | ProofGuard Response |
-|---|---|
-| Hallucinated actions | CQS (Cognitive Quality Score) attestation per proposal |
-| Compliance ambiguity | IMDA Model Governance + AICM 243 mapping |
-| Human-out-of-the-loop | HITL approval cards on high-risk actions |
-| Unauditable agent behavior | Immutable, signed audit ledger |
-| Detection bypass | Fail-closed — if ProofGuard is unreachable, execution is blocked |
+- **ProofGuard** is the governance engine and evidence model.
+- **Aegis** is the buyer-facing governance-assurance offer powered by ProofGuard: assessment, control mapping, implementation, and evidence delivery. It is not a second copy of the engine.
 
----
+See [`docs/PRODUCT.md`](docs/PRODUCT.md) for buyer, offer, pricing, and claim boundaries.
 
 ## Architecture
 
-```
-Agent proposes plan
-        ↓
-ProofGuard receives Proof-of-Agent attestation
-        ↓
-CQS scoring (0-100) + risk classification
-        ↓
-   ┌──────────────┬───────────────┐
-APPROVED      REQUIRES_HITL    BLOCKED
-   │              │                │
-   ↓              ↓                ↓
-Execute     Pause for human       Halt
-            approval/rejection
-                  │
-                  ↓
-          Resume or terminate
-                  ↓
-   Result written to immutable audit ledger
+```mermaid
+flowchart TD
+  UI["React control plane"] --> API["Express + tRPC"]
+  API --> DB["Drizzle + MySQL"]
+  API --> Billing["Stripe checkout"]
+  Agent["Agent enforcement client"] -. planned .-> Gate["Policy decision gateway"]
+  Gate -. planned .-> DB
+  Gate -. planned .-> HITL["Durable human review"]
 ```
 
-**Stack:** TypeScript · Node.js · React (Vite) · Drizzle ORM · Signed JWT attestations · PostgreSQL ledger
+Solid lines are implemented in this repository. Dotted lines are accepted target architecture.
 
----
-
-## Compliance Mapping
-
-| Standard | Coverage |
-|---|---|
-| **IMDA Model Governance** | Internal Governance, Human Accountability, Technical Robustness, User Enablement |
-| **AICM 243** | Auditable agent behavior, machine-readable rules, fail-closed enforcement |
-| **SOC 2** | Audit trail, access control, change management |
-| **FIPS** | Signed JWT envelope on every attestation |
-
----
-
-## Quick Start
+## Quick start
 
 ### Prerequisites
-- Node.js 20+
-- pnpm 8+
-- PostgreSQL 14+ (via Drizzle)
 
-### Install
+- Node.js 20.19 or newer
+- Corepack with pnpm 10.4.1
+- MySQL 8 when exercising persistence
 
 ```bash
-pnpm install
-cp .env.example .env  # configure DATABASE_URL, JWT_SIGNING_KEY
+git clone https://github.com/Gnoscenti/proofguard-ai.git
+cd proofguard-ai
+corepack enable
+pnpm install --frozen-lockfile
+cp .env.example .env
+pnpm check
+pnpm test
+pnpm build
+```
+
+For database-backed development, set `DATABASE_URL`, then run:
+
+```bash
 pnpm db:push
 pnpm dev
 ```
 
-The control plane runs on `http://localhost:5173`. The API runs on `http://localhost:3000`.
+The development server prints its bound address at startup. Do not assume the example database, auth, or billing values are suitable for production.
 
----
+## Repository map
 
-## Integration
-
-Agents call ProofGuard via a single attestation endpoint. The minimum integration is one HTTP call before each side-effecting action.
-
-```typescript
-const verdict = await fetch('https://proofguard.local/api/attest', {
-  method: 'POST',
-  headers: { 'Authorization': `Bearer ${PROOFGUARD_API_KEY}` },
-  body: JSON.stringify({
-    agent_id: 'stripe_agent',
-    action: 'create_subscription',
-    risk_tier: 'high',
-    imda_pillar: 'human_accountability',
-    side_effects: ['stripe.products.create', 'stripe.prices.create'],
-    plan: { /* the agent's proposed action */ },
-  }),
-}).then(r => r.json())
-
-// verdict.status: 'APPROVED' | 'BLOCKED' | 'REQUIRES_HITL'
-// verdict.cqs_score: 0-100
-// verdict.attestation_id: signed UUID
+```text
+client/                 React control plane
+server/                 Express/tRPC application and tests
+shared/                 Shared types and error contracts
+drizzle/                MySQL schema and generated migrations
+evidence/               Illustrative contract fixtures
+docs/                   Product, threat-model, control, and demo documentation
+.github/workflows/      Reproducible CI checks
 ```
 
----
+## Trust documentation
 
-## Repository Layout
+- [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) — assets, boundaries, threats, and required mitigations
+- [`docs/CONTROL_MATRIX.md`](docs/CONTROL_MATRIX.md) — engineering controls and evidence status
+- [`evidence/attestation.schema.json`](evidence/attestation.schema.json) — proposed versioned evidence contract
+- [`evidence/sample-attestation.json`](evidence/sample-attestation.json) — illustrative fixture, not a production record
+- [`docs/DEMO.md`](docs/DEMO.md) — ten-minute reproducible demo
+- [`SECURITY.md`](SECURITY.md) — private vulnerability reporting and supported versions
 
-```
-proofguard-ai/
-├── client/            # React control plane (HITL approval UI, audit viewer)
-├── server/            # Node API (attestation engine, CQS scoring, ledger)
-├── shared/            # Shared types between client and server
-├── drizzle/           # Database schema and migrations
-└── seed-db.mjs        # Local development seed
-```
+## Engineering rules
 
----
+- Consequential actions must fail closed when policy evaluation is unavailable.
+- A policy verdict must bind to the exact actor, action, inputs, policy version, and time window.
+- Human approval must be authenticated, attributable, scoped, and non-replayable.
+- Evidence must be append-only or tamper-evident before it is described as immutable.
+- Framework mappings are implementation aids, not certifications or legal conclusions.
+- Synthetic, mocked, and illustrative evidence is labeled at the point of use.
 
-## Status
+## License
 
-In active development. Production users today: [LaunchOpsPro](https://github.com/Gnoscenti/LaunchOpsPro).
-
----
-
-## Related
-
-- **LaunchOpsPro** — canonical operator OS that consumes ProofGuard attestations: https://github.com/Gnoscenti/LaunchOpsPro
-- **Dynexis Core** — portfolio architecture overview: https://github.com/Gnoscenti/dynexis-core
-- **MicroAI Studios DAO** — governance parent: https://github.com/MicroAIStudios-DAO/microai-dao-core
-
----
-
-**Built by MicroAI Studios DAO LLC.** Proof-of-Agent™ is a trademark of MicroAI Studios DAO LLC.
+MIT. See [`LICENSE`](LICENSE).
